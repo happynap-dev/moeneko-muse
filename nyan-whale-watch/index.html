@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- The page theme is dark in both system modes (see src/theme.css). -->
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="Solana上のNYANMARU COIN（NYAN）の大口ホルダー、ステーキング関連ウォレット、寄付・譲渡、大口取引のまとめ。"
+    />
+    <!-- Moeneko favicon, referenced as specified on https://happynap.net/moeneko/
+         (checked 2026-12-27: assets/images/favicon-cat.png?v=release-3). -->
+    <link rel="icon" href="https://happynap.net/moeneko/assets/images/favicon-cat.png?v=release-3" type="image/png" />
+    <title>NYAN大口動向</title>
+    <!-- Static-export marker: src/data.ts answers every data call from the
+         bundled ./data.json instead of the space RPC. Must run before the
+         bundle below. -->
+    <script>
+      window.__NYAN_STATIC__ = true;
+    </script>
+    <!-- nyan-early-loader:start -->
+    <style>
+      /* Static export only: unfix the space shell root so the document
+         scrolls normally. With position:fixed + inner overflow:auto,
+         window never scrolls and AdSense auto ads placed 0x0 frames
+         (2026-12-27 test10 vs test11). */
+      [data-generated-space-root] {
+        position: static !important;
+        overflow: visible !important;
+      }
+    </style>
+    <script>
+      // GTM/AdSense loader (static export only). Fetches ./config.json
+      // before the React bundle runs; without config.json (space, GitHub
+      // Pages) it does nothing. GTM + meta tag load early; adsbygoogle.js
+      // is deferred until the React content has rendered, because auto
+      // ads scanning the initially empty CSR page found no placements
+      // (2026-12-27). The React loader checks the same data-nyan-*
+      // attributes, so scripts are never loaded twice.
+      (function () {
+        if (window.__NYAN_STATIC__ !== true || window.__NYAN_EARLY_LOADER__) return;
+        window.__NYAN_EARLY_LOADER__ = true;
+        function isObj(v) {
+          return typeof v === "object" && v !== null && !Array.isArray(v);
+        }
+        function isEnabled(v) {
+          return v.enabled === undefined || v.enabled === true;
+        }
+        function validId(v, re) {
+          return typeof v === "string" && re.test(v) ? v : null;
+        }
+        function preconnect(href) {
+          if (document.querySelector('link[data-nyan-preconnect="' + href + '"]')) return;
+          var l = document.createElement("link");
+          l.rel = "preconnect";
+          l.href = href;
+          l.dataset.nyanPreconnect = href;
+          document.head.appendChild(l);
+        }
+        // Reserve the AdSense slot synchronously (before the React bundle
+        // runs) with a non-executing placeholder, so the React loader
+        // cannot insert adsbygoogle.js before the content exists.
+        var placeholder = null;
+        if (!document.querySelector("script[data-nyan-adsense]")) {
+          placeholder = document.createElement("script");
+          placeholder.type = "text/plain";
+          placeholder.dataset.nyanAdsense = "pending";
+          document.head.appendChild(placeholder);
+        }
+        function removePlaceholder() {
+          if (placeholder && placeholder.parentNode) {
+            placeholder.parentNode.removeChild(placeholder);
+          }
+          placeholder = null;
+        }
+        function insertAdsense(cid) {
+          var existing = document.querySelector("script[data-nyan-adsense]");
+          if (existing && existing !== placeholder) return;
+          var a = document.createElement("script");
+          a.async = true;
+          a.crossOrigin = "anonymous";
+          a.dataset.nyanAdsense = cid;
+          a.src =
+            "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=" +
+            encodeURIComponent(cid);
+          if (placeholder && placeholder.parentNode) {
+            placeholder.parentNode.replaceChild(a, placeholder);
+            placeholder = null;
+          } else {
+            document.head.appendChild(a);
+          }
+        }
+        function contentReady() {
+          var ids = ["overview", "holders", "whale-trades", "disclosures"];
+          for (var i = 0; i < ids.length; i++) {
+            if (!document.getElementById(ids[i])) return false;
+          }
+          var text = document.body
+            ? document.body.innerText || document.body.textContent || ""
+            : "";
+          return text.length > 10000 && text.indexOf("読み込み中…") === -1;
+        }
+        function scheduleAdsense(cid) {
+          var started = Date.now();
+          var settle = null;
+          var timer = setInterval(function () {
+            if (contentReady()) {
+              if (!settle) {
+                // Let layout/charts settle briefly after first render.
+                settle = setTimeout(function () {
+                  clearInterval(timer);
+                  insertAdsense(cid);
+                }, 600);
+              }
+            } else if (Date.now() - started > 20000) {
+              clearInterval(timer);
+              if (settle) clearTimeout(settle);
+              insertAdsense(cid);
+            }
+          }, 250);
+        }
+        fetch("./config.json", { cache: "no-cache" })
+          .then(function (r) {
+            return r.ok ? r.text() : null;
+          })
+          .then(function (text) {
+            if (!text) {
+              removePlaceholder();
+              return;
+            }
+            var cfg;
+            try {
+              cfg = JSON.parse(text);
+            } catch (e) {
+              removePlaceholder();
+              return;
+            }
+            if (!isObj(cfg)) {
+              removePlaceholder();
+              return;
+            }
+            window.__NYAN_EARLY_CONFIG__ = cfg;
+            if (isObj(cfg.gtm) && isEnabled(cfg.gtm)) {
+              var gid = validId(cfg.gtm.container_id, /^GTM-[A-Za-z0-9]+$/);
+              if (gid && !document.querySelector("script[data-nyan-gtm]")) {
+                window.dataLayer = window.dataLayer || [];
+                window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+                preconnect("https://www.googletagmanager.com");
+                var s = document.createElement("script");
+                s.async = true;
+                s.dataset.nyanGtm = gid;
+                s.src =
+                  "https://www.googletagmanager.com/gtm.js?id=" +
+                  encodeURIComponent(gid);
+                document.head.appendChild(s);
+              }
+            }
+            var cid =
+              isObj(cfg.adsense) && isEnabled(cfg.adsense)
+                ? validId(cfg.adsense.client_id, /^ca-pub-\d+$/)
+                : null;
+            if (!cid) {
+              removePlaceholder();
+              return;
+            }
+            if (!document.querySelector('meta[name="google-adsense-account"]')) {
+              var m = document.createElement("meta");
+              m.name = "google-adsense-account";
+              m.content = cid;
+              document.head.appendChild(m);
+            }
+            preconnect("https://pagead2.googlesyndication.com");
+            scheduleAdsense(cid);
+          })
+          .catch(function () {
+            removePlaceholder();
+          });
+      })();
+    </script>
+    <!-- nyan-early-loader:end -->
+    
+  <link rel="stylesheet" crossorigin href="./assets/index-d4gb50mx.css"><script type="module" crossorigin src="./assets/index-fkrpj4rq.js"></script></head>
+  <body>
+    <div data-generated-space-root=""></div>
+  </body>
+</html>

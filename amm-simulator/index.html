@@ -1,0 +1,785 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<meta name="description" content="LP総額と現在価格を指定して、定数積AMMでいくら買う（売る）と価格がどれだけ動くか計算するシミュレータ。" />
+<link rel="icon" href="https://happynap.net/moeneko/assets/images/favicon-cat.png?v=release-3" type="image/png" />
+<title>AMM価格シミュレータ</title>
+<style>
+  :root{
+    --bg:#0b0e13; --surface:#141b26; --surface-alt:#0e141d;
+    --text:#eef2f8; --dim:#a9b4c6; --border:#2c3749;
+    --accent:#f5b83d; --on-accent:#0b0e13; --link:#7cc4ff;
+    --buy:#2ebd85; --sell:#f6465d; --radius:10px;
+  }
+  *{box-sizing:border-box}
+  html{color-scheme:dark}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    font-size:15px; line-height:1.75; letter-spacing:.01em;
+    -webkit-font-smoothing:antialiased;
+    padding-bottom:max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  a{color:var(--link); text-decoration:none}
+  a:hover{text-decoration:underline; text-underline-offset:4px}
+  .wrap{max-width:1080px; margin:0 auto; padding:20px 16px 8px}
+  .kicker{font-size:13px; color:var(--dim)}
+  .kicker a{color:var(--dim); display:inline-flex; min-height:36px; align-items:center}
+  h1{font-size:30px; line-height:1.35; margin:2px 0 4px; letter-spacing:-.01em}
+  .lead{color:var(--dim); margin:0 0 10px}
+  .page-note{
+    background:var(--surface-alt); border:1px solid var(--border);
+    border-radius:8px; padding:10px 12px; margin:0 0 14px;
+    font-size:13px; line-height:1.7; color:var(--dim);
+  }
+  .card{
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--radius); padding:16px; margin-bottom:14px;
+  }
+  .card h2{
+    font-size:16px; margin:0 0 12px; padding-left:.55rem;
+    border-left:3px solid var(--accent); line-height:1.5;
+  }
+  /* ---- トレード画面風パネル ---- */
+  .trade{display:grid; grid-template-columns:minmax(0,1.65fr) minmax(0,1fr); gap:0; padding:0; overflow:hidden}
+  .chart-pane{padding:16px 8px 10px 16px; min-width:0}
+  .pair{font-size:20px; font-weight:800; letter-spacing:.02em; line-height:1.4}
+  .pair .pair-sub{font-size:13px; color:var(--dim); font-weight:600; margin-left:8px}
+  .spot{display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 14px; margin:2px 0 6px}
+  .spot-price{font-size:32px; font-weight:800; line-height:1.25; font-variant-numeric:tabular-nums}
+  .spot-unit{font-size:14px; color:var(--dim); font-weight:700}
+  .spot-change{font-size:15px; font-weight:700; font-variant-numeric:tabular-nums}
+  .spot-note{font-size:12px; color:var(--dim)}
+  .order-pane{
+    border-left:1px solid var(--border); background:var(--surface-alt);
+    padding:16px; min-width:0;
+  }
+  @media (max-width:760px){
+    .trade{grid-template-columns:1fr}
+    .chart-pane{padding:14px 10px 4px}
+    .order-pane{border-left:none; border-top:1px solid var(--border)}
+    h1{font-size:26px}
+    .spot-price{font-size:27px}
+  }
+  label{display:block; font-size:13px; color:var(--dim); margin:12px 0 4px}
+  label:first-of-type{margin-top:0}
+  .field{display:flex; align-items:center; gap:8px}
+  .field .unit{color:var(--dim); font-size:13px; white-space:nowrap}
+  input[type="text"]{
+    width:100%; min-width:0; min-height:44px; padding:8px 10px;
+    background:var(--surface-alt); color:var(--text);
+    border:1px solid var(--border); border-radius:8px;
+    font-size:17px; font-variant-numeric:tabular-nums;
+  }
+  .order-pane input[type="text"]{background:var(--surface)}
+  input[type="text"]:focus{outline:2px solid var(--link); outline-offset:1px}
+  input.small{font-size:14px; min-height:38px}
+  input.amount{font-size:22px; font-weight:700; min-height:52px}
+  .row2{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  @media (max-width:560px){ .row2{grid-template-columns:1fr} }
+  .toggle{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px}
+  .toggle button{
+    min-height:52px; border-radius:8px; cursor:pointer;
+    border:1px solid var(--border); background:var(--surface);
+    color:var(--dim); font-size:18px; font-weight:800;
+  }
+  .toggle button[aria-pressed="true"][data-side="buy"]{background:var(--buy); border-color:var(--buy); color:#06231a}
+  .toggle button[aria-pressed="true"][data-side="sell"]{background:var(--sell); border-color:var(--sell); color:#2b060d}
+  .chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:8px}
+  .chips button{
+    min-height:36px; padding:2px 10px; border-radius:999px; cursor:pointer;
+    border:1px solid var(--border); background:var(--surface);
+    color:var(--dim); font-size:13px;
+  }
+  .chips button:hover{color:var(--text); border-color:var(--dim)}
+  input[type="range"]{width:100%; min-height:36px; margin:8px 0 0; accent-color:var(--accent)}
+  .slider-note{display:flex; justify-content:space-between; font-size:12px; color:var(--dim)}
+  .amount-ratio{margin-top:4px; text-align:center; font-size:14px; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums}
+  .summary{
+    margin-top:16px; padding:12px; border:1px solid var(--border);
+    border-radius:8px; background:var(--surface);
+  }
+  .summary .s-label{font-size:12px; color:var(--dim)}
+  .summary .s-get{font-size:24px; font-weight:800; line-height:1.35; font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+  .summary .s-price{margin-top:6px; font-size:15px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+  .summary .s-price b{font-size:17px}
+  .summary .s-slippage{margin-top:4px; font-size:14px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+  .slip{color:var(--accent); font-weight:700}
+  .up{color:var(--buy)} .down{color:var(--sell)}
+  .error{color:var(--sell); font-size:13px; min-height:1.4em; margin-top:8px}
+  /* ---- 価格影響 ---- */
+  .big{font-size:34px; font-weight:800; line-height:1.3; font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+  .big .mult{font-size:18px; color:var(--dim); font-weight:700}
+  .big-label{font-size:13px; color:var(--dim)}
+  dl{margin:12px 0 0; display:grid; grid-template-columns:auto 1fr; gap:6px 14px}
+  dt{color:var(--dim); font-size:13px}
+  dd{margin:0; text-align:right; font-variant-numeric:tabular-nums; overflow-wrap:anywhere}
+  dd .sub{color:var(--dim); font-size:12px}
+  /* ---- LP設定 ---- */
+  .lp-grid{display:grid; grid-template-columns:1fr 1fr; gap:6px 22px}
+  @media (max-width:760px){ .lp-grid{grid-template-columns:1fr} }
+  .pool-visual{margin-top:14px; padding:12px 12px 8px; background:var(--surface-alt);
+    border:1px solid var(--border); border-radius:8px}
+  .pool-head{display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 16px;
+    font-size:13px; color:var(--dim)}
+  .pool-head .pool-title{color:var(--text); font-weight:700}
+  .pool-visual svg{max-width:640px; margin:2px auto 0}
+  .pool-circle{stroke-width:2}
+  .pool-circle.quote{fill:rgba(245,184,61,.20); stroke:var(--accent)}
+  .pool-circle.token{fill:rgba(124,196,255,.18); stroke:var(--link)}
+  .pool-name{font-size:15px; font-weight:800; fill:var(--text)}
+  .pool-qty{font-size:17px; font-weight:700; font-variant-numeric:tabular-nums}
+  .pool-qty.quote-text{fill:var(--accent)}
+  .pool-qty.token-text{fill:var(--link)}
+  .lp-note{font-size:12px; color:var(--dim); margin:8px 2px 0}
+  /* ---- 表 ---- */
+  table{width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums}
+  th,td{padding:7px 6px; text-align:right; border-bottom:1px solid var(--border); overflow-wrap:anywhere}
+  th{color:var(--dim); font-size:13px; font-weight:600}
+  th:first-child,td:first-child{text-align:left}
+  tr:last-child td{border-bottom:none}
+  .note{color:var(--dim); font-size:13px; margin:14px 2px 0}
+  footer{max-width:1080px; margin:26px auto 0; padding:18px 16px 30px;
+    border-top:1px solid var(--border); text-align:center; font-size:14px}
+  footer .links{display:flex; flex-wrap:wrap; justify-content:center; gap:4px 28px}
+  footer a{color:var(--dim); display:inline-flex; min-height:44px; align-items:center}
+  footer .brand{margin-top:2px}
+  svg{display:block; width:100%; height:auto}
+  .chart-label{font-size:11px; fill:var(--dim)}
+  .chart-label-strong{font-size:12px; font-weight:700}
+</style>
+<!-- GTM/AdSense loader (public page only). Fetches ./config.json, which
+     lives only on the rental server (same format as nyan-whale-watch);
+     without it (space export, GitHub Pages) nothing is loaded.
+     Auto ads only: no manual slots on this page. -->
+<script>
+(function () {
+  function isObj(v) { return typeof v === "object" && v !== null && !Array.isArray(v); }
+  function isEnabled(v) { return v.enabled === undefined || v.enabled === true; }
+  function validId(v, re) { return typeof v === "string" && re.test(v) ? v : null; }
+  fetch("./config.json", { cache: "no-store" })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (cfg) {
+      if (!isObj(cfg)) return;
+      if (isObj(cfg.gtm) && isEnabled(cfg.gtm)) {
+        var gid = validId(cfg.gtm.container_id, /^GTM-[A-Za-z0-9]+$/);
+        if (gid) {
+          window.dataLayer = window.dataLayer || [];
+          window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+          var g = document.createElement("script");
+          g.async = true;
+          g.src = "https://www.googletagmanager.com/gtm.js?id=" + encodeURIComponent(gid);
+          document.head.appendChild(g);
+        }
+      }
+      if (isObj(cfg.adsense) && isEnabled(cfg.adsense)) {
+        var cid = validId(cfg.adsense.client_id, /^ca-pub-\d+$/);
+        if (cid) {
+          var m = document.createElement("meta");
+          m.name = "google-adsense-account";
+          m.content = cid;
+          document.head.appendChild(m);
+          var a = document.createElement("script");
+          a.async = true;
+          a.crossOrigin = "anonymous";
+          a.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=" + encodeURIComponent(cid);
+          document.head.appendChild(a);
+        }
+      }
+    })
+    .catch(function () { /* no config.json: do nothing */ });
+})();
+</script>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker"><a href="https://happynap.net/moeneko/">モエネコ</a></div>
+  <h1>AMM価格シミュレータ</h1>
+  <p class="lead">LP総額と現在価格を指定して、いくら買う（売る）と価格がどれだけ動くか計算します。</p>
+  <p class="page-note">本ページは個人的なまとめです。個人ブログ「<a href="https://happynap.net/">朝から昼寝</a>」内で「<a href="https://happynap.net/moeneko/">モエネコ</a>」の関連ページとして公開しています。正確さを保証するものではありません。</p>
+
+  <!-- 1. トレード画面風パネル -->
+  <section class="card trade" aria-label="トレード画面風シミュレーション">
+    <div class="chart-pane">
+      <div class="pair"><span id="pair-name">NYAN / USD</span><span class="pair-sub" id="chart-title">買付額と価格の動き</span></div>
+      <div class="spot">
+        <span class="spot-price" id="spot-price">—</span>
+        <span class="spot-unit" id="spot-unit">USD</span>
+        <span class="spot-change" id="spot-change"></span>
+      </div>
+      <div class="spot-note" id="spot-note">現在価格</div>
+      <div id="chart"></div>
+    </div>
+
+    <div class="order-pane">
+      <div class="toggle" role="group" aria-label="売買">
+        <button type="button" data-side="buy" aria-pressed="true">買う</button>
+        <button type="button" data-side="sell" aria-pressed="false">売る</button>
+      </div>
+
+      <label for="amount" id="amount-label">買付額</label>
+      <div class="field">
+        <input type="text" id="amount" class="amount" inputmode="decimal" value="1,000" />
+        <span class="unit" data-unit>USD</span>
+      </div>
+      <div class="chips" aria-label="金額の目安">
+        <button type="button" data-ratio="0.001">LP総額の0.1%</button>
+        <button type="button" data-ratio="0.01">1%</button>
+        <button type="button" data-ratio="0.05">5%</button>
+        <button type="button" data-ratio="0.1">10%</button>
+        <button type="button" data-ratio="0.5">50%</button>
+      </div>
+      <input type="range" id="amount-slider" min="0" max="1000" value="500" aria-label="金額スライダー" />
+      <div class="slider-note"><span>LP総額の0.01%</span><span>200%</span></div>
+      <div class="amount-ratio" id="amount-ratio">LP総額の1.00%</div>
+
+      <div class="summary" aria-live="polite">
+        <div class="s-label" id="summary-get-label">取得トークン</div>
+        <div class="s-get" id="summary-get">—</div>
+        <div class="s-price" id="summary-price"></div>
+        <div class="s-slippage" id="summary-slippage"></div>
+      </div>
+      <div class="error" id="error" role="alert"></div>
+    </div>
+  </section>
+
+  <!-- 2. 価格影響 -->
+  <section class="card" aria-label="価格影響">
+    <h2>価格影響</h2>
+    <div class="big-label">取引後の価格（価格変化率）</div>
+    <div class="big" id="result-price">—</div>
+    <dl id="result-list"></dl>
+  </section>
+
+  <!-- 3. LP設定 -->
+  <section class="card" aria-label="LP設定">
+    <h2>LP設定</h2>
+    <div class="lp-grid">
+      <div>
+        <label for="lp">LP総額（流動性プールの合計）</label>
+        <div class="field">
+          <input type="text" id="lp" inputmode="decimal" value="100,000" />
+          <span class="unit" data-unit>USD</span>
+        </div>
+        <input type="range" id="lp-slider" min="0" max="1000" value="400" aria-label="LP総額スライダー" />
+        <div class="slider-note"><span>1,000</span><span>100,000,000</span></div>
+      </div>
+      <div>
+        <label for="price">現在価格（1トークンあたり）</label>
+        <div class="field">
+          <input type="text" id="price" inputmode="decimal" value="0.00001" />
+          <span class="unit"><span data-unit>USD</span> / <span data-token>NYAN</span></span>
+        </div>
+        <input type="range" id="price-slider" min="0" max="10000" value="2598" aria-label="現在価格スライダー" />
+        <div class="slider-note"><span>0.0000001</span><span>5</span></div>
+      </div>
+      <div>
+        <label for="fee">取引手数料</label>
+        <div class="field">
+          <input type="text" id="fee" class="small" inputmode="decimal" value="0.25" />
+          <span class="unit">%</span>
+        </div>
+      </div>
+      <div>
+        <label for="unit-name">通貨単位 / トークン名</label>
+        <div class="field">
+          <input type="text" id="unit-name" class="small" value="USD" aria-label="通貨単位" />
+          <span class="unit">/</span>
+          <input type="text" id="token-name" class="small" value="NYAN" aria-label="トークン名" />
+        </div>
+      </div>
+    </div>
+    <div class="pool-visual">
+      <div class="pool-head">
+        <span class="pool-title">プールの内訳</span>
+        <span>円の大きさは数量の対数スケール</span>
+      </div>
+      <svg viewBox="0 0 560 292" role="img" aria-labelledby="pool-svg-title pool-svg-desc">
+        <title id="pool-svg-title">プール内のペアトークン数量</title>
+        <desc id="pool-svg-desc">プール内には50,000 USDと5,000,000,000 NYANが入っています。</desc>
+        <circle id="pool-quote-circle" class="pool-circle quote" cx="140" cy="128" r="48" />
+        <circle id="pool-token-circle" class="pool-circle token" cx="420" cy="128" r="88" />
+        <text id="pool-quote-name" class="pool-name" x="140" y="264" text-anchor="middle">USD</text>
+        <text id="pool-quote-qty" class="pool-qty quote-text" x="140" y="287" text-anchor="middle">50,000</text>
+        <text id="pool-token-name" class="pool-name" x="420" y="264" text-anchor="middle">NYAN</text>
+        <text id="pool-token-qty" class="pool-qty token-text" x="420" y="287" text-anchor="middle">5,000,000,000</text>
+      </svg>
+    </div>
+    <p class="lp-note">価格を動かすと、流動性量を固定したままプールの内訳とLP総額（評価額）が変わります</p>
+  </section>
+
+  <!-- 4. 必要な買付額（売却額） -->
+  <section class="card" aria-label="目標の価格変化に必要な金額">
+    <h2 id="table-title">価格を動かすのに必要な買付額</h2>
+    <table>
+      <thead><tr>
+        <th>価格変化</th>
+        <th id="table-amount-head">必要な買付額</th>
+        <th id="table-get-head">取得トークン</th>
+      </tr></thead>
+      <tbody id="table-body"></tbody>
+    </table>
+  </section>
+
+  <p class="note">定数積（x × y = k）型AMMの計算です。手数料はプールに残る前提で、価格は取引直後のプール内比率です。集中流動性型のプールには使えません。</p>
+</div>
+
+<footer>
+  <div class="links">
+    <a href="https://happynap.net/privacy/">プライバシーポリシー等</a>
+    <a href="https://happynap.net/ads/">広告掲載ポリシー</a>
+    <a href="https://happynap.net/contact/">お問い合わせ</a>
+  </div>
+  <div class="brand"><a href="https://happynap.net/moeneko/">モエネコ</a></div>
+  <div class="brand"><a href="https://happynap.net/">happynap.</a></div>
+</footer>
+
+<script>
+"use strict";
+/* ---- 計算（定数積AMM、手数料はプールに残る） ---- */
+// lp: LP総額（通貨単位）, price: 現在価格（通貨/トークン）
+// amount: 買う場合は支払額、売る場合は売却トークンの現在価格換算額
+// fee: 手数料率（0.0025 = 0.25%）
+function simulate(side, lp, price, amount, fee) {
+  var quote = lp / 2;            // プール内の通貨量
+  var token = quote / price;     // プール内のトークン量
+  var a = 1 - fee;
+  var got, avgPrice, quoteAfter, tokenAfter;
+  if (side === "buy") {
+    got = token * (amount * a) / (quote + amount * a); // 取得トークン
+    avgPrice = amount / got;
+    quoteAfter = quote + amount;
+    tokenAfter = token - got;
+  } else {
+    var tokenIn = amount / price;                      // 売却トークン量
+    got = quote * (tokenIn * a) / (token + tokenIn * a); // 受取額
+    avgPrice = got / tokenIn;
+    quoteAfter = quote - got;
+    tokenAfter = token + tokenIn;
+  }
+  var priceAfter = quoteAfter / tokenAfter;
+  return {
+    quote: quote, token: token, got: got, avgPrice: avgPrice,
+    quoteAfter: quoteAfter, tokenAfter: tokenAfter,
+    priceAfter: priceAfter,
+    changePct: (priceAfter / price - 1) * 100,
+    multiple: priceAfter / price,
+    avgVsSpotPct: (avgPrice / price - 1) * 100
+  };
+}
+// 目標の価格倍率に必要な amount を二分法で求める
+function amountForMultiple(side, lp, price, fee, target) {
+  var lo = 0, hi = lp;
+  function mult(amount) { return simulate(side, lp, price, amount, fee).multiple; }
+  var guard = 0;
+  while ((side === "buy" ? mult(hi) < target : mult(hi) > target) && guard++ < 200) hi *= 2;
+  for (var i = 0; i < 200; i++) {
+    var mid = (lo + hi) / 2;
+    var m = mult(mid);
+    if (side === "buy" ? m < target : m > target) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { simulate: simulate, amountForMultiple: amountForMultiple };
+}
+
+/* ---- 表示 ---- */
+if (typeof document !== "undefined") {
+  var $ = function (id) { return document.getElementById(id); };
+  var side = "buy";
+
+  // プールの内部状態は流動性量 k（= 通貨量 × トークン量）と現在価格 p で持つ。
+  // 通貨量 Y = sqrt(k×p)、トークン量 X = sqrt(k/p)、LP総額 V = 2Y（現在価格での評価額）。
+  // 価格を動かすと k 固定のまま Y と X が逆向きに変わり、V も追随する。
+  // LP総額を動かすと価格固定のまま k が変わる。
+  var poolK = null;
+  function kFromLpPrice(lp, price) {
+    var y = lp / 2;
+    return y * y / price;
+  }
+
+  // 対数スライダーの範囲
+  var LP_MIN = 1000, LP_MAX = 100000000;
+  var PRICE_MIN = 0.0000001, PRICE_MAX = 5;
+  var PRICE_STEPS = 10000; // 範囲が広い分、刻みを細かくする
+  function logPos(v, min, max, steps) {
+    var c = Math.min(max, Math.max(min, v));
+    return Math.round((Math.log(c / min) / Math.log(max / min)) * (steps || 1000));
+  }
+  function logVal(pos, min, max, steps) {
+    return min * Math.pow(max / min, pos / (steps || 1000));
+  }
+
+  function parseNum(s) {
+    if (typeof s !== "string") return NaN;
+    var v = Number(s.replace(/[,\s$¥円]/g, ""));
+    return isFinite(v) ? v : NaN;
+  }
+  function fmtNum(v, sig) {
+    if (!isFinite(v)) return "—";
+    if (v === 0) return "0";
+    var av = Math.abs(v);
+    var s;
+    if (av >= 1000) s = v.toLocaleString("ja-JP", { maximumFractionDigits: av >= 100000 ? 0 : 2 });
+    else if (av >= 1) s = v.toLocaleString("ja-JP", { maximumFractionDigits: 4 });
+    else if (av >= 0.0001) s = String(Number(v.toPrecision(sig || 5)));
+    else if (av >= 1e-12) s = v.toFixed(Math.min(18, Math.ceil(-Math.log10(av)) + 4)).replace(/0+$/, "").replace(/\.$/, "");
+    else s = v.toExponential(3);
+    return s;
+  }
+  function fmtPct(v) {
+    var sign = v > 0 ? "+" : "";
+    var av = Math.abs(v);
+    var digits = av >= 100 ? 1 : av >= 10 ? 2 : 3;
+    return sign + v.toLocaleString("ja-JP", { minimumFractionDigits: 0, maximumFractionDigits: digits }) + "%";
+  }
+  function fmtRatio(pct) {
+    if (!isFinite(pct)) return "—";
+    if (pct >= 1000) return fmtNum(pct);
+    if (pct >= 0.0001) return pct.toPrecision(3);
+    return fmtNum(pct, 3);
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  // ---- プール内の数量を2つの円で表示 ----
+  // 数量の桁差が大きいため、半径は数量の対数スケール（log10）で決める。
+  // 価格0.0000001〜5・LP総額1,000〜100,000,000の全域で収まるよう上下限を設ける。
+  function poolRadius(qty) {
+    var r = 10 + 8 * Math.log10(Math.max(qty, 1e-9));
+    return Math.min(118, Math.max(24, r));
+  }
+  function fmtPoolQty(v) {
+    if (Math.abs(v) >= 1e12) {
+      return v.toLocaleString("ja-JP", { notation: "compact", maximumFractionDigits: 3 });
+    }
+    return fmtNum(v);
+  }
+  function shortLabel(s) {
+    return s.length > 18 ? s.slice(0, 17) + "…" : s;
+  }
+  var poolRadii = { quote: 48, token: 88 };
+  var poolAnim = null;
+  function setPoolRadii(quoteR, tokenR) {
+    poolRadii.quote = quoteR;
+    poolRadii.token = tokenR;
+    $("pool-quote-circle").setAttribute("r", quoteR.toFixed(2));
+    $("pool-token-circle").setAttribute("r", tokenR.toFixed(2));
+  }
+  function animatePoolCircles(targetQuoteR, targetTokenR) {
+    var reduced = window.matchMedia
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || typeof requestAnimationFrame !== "function") {
+      setPoolRadii(targetQuoteR, targetTokenR);
+      return;
+    }
+    if (poolAnim !== null) cancelAnimationFrame(poolAnim);
+    var startQuoteR = poolRadii.quote, startTokenR = poolRadii.token;
+    var startTime = null, duration = 180;
+    function step(ts) {
+      if (startTime === null) startTime = ts;
+      var p = Math.min(1, (ts - startTime) / duration);
+      var e = 1 - Math.pow(1 - p, 3);
+      setPoolRadii(
+        startQuoteR + (targetQuoteR - startQuoteR) * e,
+        startTokenR + (targetTokenR - startTokenR) * e
+      );
+      poolAnim = p < 1 ? requestAnimationFrame(step) : null;
+    }
+    poolAnim = requestAnimationFrame(step);
+  }
+  function updatePool(inp) {
+    // k と現在価格から内訳を出す（価格を上げると通貨側が増え、トークン側が減る）
+    var quote = poolK > 0 ? Math.sqrt(poolK * inp.price) : inp.lp / 2;
+    var token = poolK > 0 ? Math.sqrt(poolK / inp.price) : quote / inp.price;
+    $("pool-quote-name").textContent = shortLabel(inp.unit);
+    $("pool-token-name").textContent = shortLabel(inp.token);
+    $("pool-quote-qty").textContent = fmtPoolQty(quote);
+    $("pool-token-qty").textContent = fmtPoolQty(token);
+    $("pool-svg-desc").textContent = "プール内には" + fmtPoolQty(quote) + " " + inp.unit
+      + "と" + fmtPoolQty(token) + " " + inp.token + "が入っています。";
+    animatePoolCircles(poolRadius(quote), poolRadius(token));
+  }
+
+  function readInputs() {
+    return {
+      lp: parseNum($("lp").value),
+      price: parseNum($("price").value),
+      amount: parseNum($("amount").value),
+      feePct: parseNum($("fee").value),
+      unit: $("unit-name").value.trim() || "USD",
+      token: $("token-name").value.trim() || "NYAN"
+    };
+  }
+
+  function chart(sideNow, lp, price, amount, fee, unit) {
+    var W = 640, H = 360, L = 56, R = 96, T = 14, B = 42;
+    var rNow = amount / lp;
+    var rMax = Math.min(2, Math.max(0.2, rNow * 1.7));
+    var pts = [], mMin = 1, mMax = 1;
+    for (var i = 0; i <= 80; i++) {
+      var r = (i / 80) * rMax;
+      var m = simulate(sideNow, lp, price, r * lp, fee).multiple;
+      pts.push([r, m]);
+      if (m < mMin) mMin = m;
+      if (m > mMax) mMax = m;
+    }
+    var pad = (mMax - mMin) * 0.1 || 0.05;
+    mMin -= pad; mMax += pad;
+    function X(r) { return L + (r / rMax) * (W - L - R); }
+    function Y(m) { return T + (1 - (m - mMin) / (mMax - mMin)) * (H - T - B); }
+    var color = sideNow === "buy" ? "var(--buy)" : "var(--sell)";
+    var mNow = simulate(sideNow, lp, price, amount, fee).multiple;
+    var line = pts.map(function (p, i) { return (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1); }).join(" ");
+    // 曲線と現在価格（1倍）の間を塗る
+    var area = line + " L" + X(rMax).toFixed(1) + " " + Y(1).toFixed(1)
+      + " L" + X(0).toFixed(1) + " " + Y(1).toFixed(1) + " Z";
+
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="金額と価格倍率のグラフ">';
+    // 横グリッド＋左に倍率・右に価格
+    for (var g = 0; g <= 4; g++) {
+      var m = mMin + (mMax - mMin) * g / 4;
+      s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(m).toFixed(1) + '" y2="' + Y(m).toFixed(1) + '" stroke="var(--border)" stroke-width="1" opacity="0.55"/>';
+      s += '<text class="chart-label" x="' + (L - 6) + '" y="' + (Y(m) + 4).toFixed(1) + '" text-anchor="end">' + fmtNum(m, 3) + "倍</text>";
+      s += '<text class="chart-label" x="' + (W - R + 6) + '" y="' + (Y(m) + 4).toFixed(1) + '">' + fmtNum(price * m) + "</text>";
+    }
+    // 縦グリッド＋金額
+    for (var gx = 0; gx <= 4; gx++) {
+      var r2 = rMax * gx / 4;
+      s += '<line x1="' + X(r2).toFixed(1) + '" x2="' + X(r2).toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="var(--border)" stroke-width="1" opacity="0.35"/>';
+      s += '<text class="chart-label" x="' + X(r2).toFixed(1) + '" y="' + (H - 24) + '" text-anchor="middle">' + fmtNum(r2 * lp) + "</text>";
+    }
+    s += '<text class="chart-label" x="' + ((L + W - R) / 2) + '" y="' + (H - 6) + '" text-anchor="middle">'
+      + (sideNow === "buy" ? "買付額" : "売却額（現在価格換算）") + "（" + esc(unit) + "）</text>";
+    // 面塗り＋曲線
+    s += '<path d="' + area + '" fill="' + color + '" opacity="0.16"/>';
+    // 現在価格の水平線
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(1).toFixed(1) + '" y2="' + Y(1).toFixed(1)
+      + '" stroke="var(--dim)" stroke-width="1" stroke-dasharray="5 4"/>';
+    s += '<text class="chart-label" x="' + (W - R + 6) + '" y="' + (Y(1) - 6).toFixed(1) + '">現在価格</text>';
+    s += '<path d="' + line + '" fill="none" stroke="' + color + '" stroke-width="2.5"/>';
+    // 取引後価格のマーカー
+    if (rNow <= rMax) {
+      var mx = X(rNow), my = Y(mNow);
+      s += '<line x1="' + mx.toFixed(1) + '" x2="' + mx.toFixed(1) + '" y1="' + my.toFixed(1) + '" y2="' + (H - B)
+        + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 4" opacity="0.7"/>';
+      s += '<line x1="' + L + '" x2="' + mx.toFixed(1) + '" y1="' + my.toFixed(1) + '" y2="' + my.toFixed(1)
+        + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 4" opacity="0.7"/>';
+      s += '<circle cx="' + mx.toFixed(1) + '" cy="' + my.toFixed(1) + '" r="6" fill="var(--accent)" stroke="var(--bg)" stroke-width="2"/>';
+      var labelX = Math.min(mx + 10, W - R - 74);
+      var labelY = sideNow === "buy" ? Math.max(my - 12, T + 12) : Math.min(my + 22, H - B - 6);
+      s += '<text class="chart-label chart-label-strong" x="' + labelX.toFixed(1) + '" y="' + labelY.toFixed(1)
+        + '" fill="var(--accent)">' + fmtNum(mNow, 4) + "倍</text>";
+    }
+    s += "</svg>";
+    return s;
+  }
+
+  // from: "amount-slider" | "lp-slider" | "price-slider" | "lp-input" | "price-input" | null
+  // （スライダー操作中はその位置を上書きしない）
+  function update(from) {
+    var inp = readInputs();
+
+    // k 固定モデルの同期:
+    // - 現在価格を動かしたら、k を保ったまま LP総額（評価額）を再計算して入力欄へ反映する
+    // - LP総額を動かしたら、現在価格を保ったまま k を更新する
+    if (!(poolK > 0) && inp.lp > 0 && inp.price > 0) {
+      poolK = kFromLpPrice(inp.lp, inp.price);
+    }
+    if (from === "price-input" || from === "price-slider") {
+      if (poolK > 0 && inp.price > 0) {
+        inp.lp = 2 * Math.sqrt(poolK * inp.price);
+        $("lp").value = fmtNum(inp.lp);
+      }
+    } else if (from === "lp-input" || from === "lp-slider") {
+      if (inp.lp > 0 && inp.price > 0) poolK = kFromLpPrice(inp.lp, inp.price);
+    }
+    document.querySelectorAll("[data-unit]").forEach(function (el) { el.textContent = inp.unit; });
+    document.querySelectorAll("[data-token]").forEach(function (el) { el.textContent = inp.token; });
+    $("pair-name").textContent = inp.token + " / " + inp.unit;
+    $("amount-label").textContent = side === "buy" ? "買付額" : "売却するトークンの現在価格換算額";
+    $("chart-title").textContent = side === "buy" ? "買付額と価格の動き" : "売却額と価格の動き";
+    $("table-title").textContent = side === "buy" ? "価格を動かすのに必要な買付額" : "価格を動かすのに必要な売却額";
+    $("table-amount-head").textContent = side === "buy" ? "必要な買付額" : "必要な売却額（現在価格換算）";
+    $("table-get-head").textContent = side === "buy" ? "取得トークン" : "受取額";
+    $("summary-get-label").textContent = side === "buy" ? "取得トークン" : "受取額";
+
+    // LP総額・現在価格スライダーを入力欄に同期
+    if (from !== "lp-slider" && inp.lp > 0) $("lp-slider").value = logPos(inp.lp, LP_MIN, LP_MAX);
+    if (from !== "price-slider" && inp.price > 0) $("price-slider").value = logPos(inp.price, PRICE_MIN, PRICE_MAX, PRICE_STEPS);
+
+    // プール内の円は、金額や手数料が不正でも価格・LP総額に追随させる
+    if (inp.lp > 0 && inp.price > 0) updatePool(inp);
+
+    var err = "";
+    if (!(inp.lp > 0)) err = "LP総額は0より大きい数値を入れてください。";
+    else if (!(inp.price > 0)) err = "現在価格は0より大きい数値を入れてください。";
+    else if (!(inp.amount > 0)) err = "金額は0より大きい数値を入れてください。";
+    else if (!(inp.feePct >= 0 && inp.feePct < 100)) err = "手数料は0%以上100%未満で入れてください。";
+    $("error").textContent = err;
+    $("amount-ratio").textContent = (inp.lp > 0 && inp.amount > 0)
+      ? "LP総額の" + fmtRatio(inp.amount / inp.lp * 100) + "%"
+      : "LP総額の—%";
+    if (err) return;
+
+    var fee = inp.feePct / 100;
+    var r = simulate(side, inp.lp, inp.price, inp.amount, fee);
+    var unit = esc(inp.unit), token = esc(inp.token);
+    var cls = r.changePct >= 0 ? "up" : "down";
+
+    // チャート見出し（現在価格を大きく、取引後の変化を添える）
+    $("spot-price").textContent = fmtNum(inp.price);
+    $("spot-unit").textContent = inp.unit;
+    $("spot-change").innerHTML = '<span class="' + cls + '">' + fmtPct(r.changePct) + "</span>";
+    $("spot-note").textContent = "現在価格（取引後は " + fmtNum(r.priceAfter) + " " + inp.unit + "）";
+
+    // 売買パネル内の結果サマリ
+    $("summary-get").innerHTML = side === "buy"
+      ? fmtNum(r.got) + " " + token
+      : fmtNum(r.got) + " " + unit;
+    $("summary-price").innerHTML = "取引後の価格 <b>" + fmtNum(r.priceAfter) + " " + unit + " / " + token
+      + '</b>　価格変化率 <span class="' + cls + '">' + fmtPct(r.changePct) + "</span>（" + fmtNum(r.multiple, 4) + "倍）";
+    $("summary-slippage").innerHTML = 'スリッページ <span class="slip">' + fmtPct(r.avgVsSpotPct) + "</span>（"
+      + (side === "buy" ? "平均取得価格" : "平均売却価格") + "の現在価格比）";
+
+    $("chart").innerHTML = chart(side, inp.lp, inp.price, inp.amount, fee, inp.unit);
+
+    // 価格影響（詳細）
+    $("result-price").innerHTML = fmtNum(r.priceAfter) + ' <span class="mult">' + unit + " / " + token
+      + '　<span class="' + cls + '">' + fmtPct(r.changePct) + "</span>（" + fmtNum(r.multiple, 4) + "倍）</span>";
+    var rows;
+    if (side === "buy") {
+      rows = [
+        ["取得トークン", fmtNum(r.got) + " " + token
+          + ' <span class="sub">プール内トークンの' + fmtNum(r.got / r.token * 100, 3) + "%</span>"],
+        ["平均取得価格", fmtNum(r.avgPrice) + " " + unit + " / " + token],
+        ["スリッページ", '<span class="slip">' + fmtPct(r.avgVsSpotPct) + '</span>'
+          + ' <span class="sub">平均取得価格の現在価格比</span>'],
+        ["手数料なしで買えた場合", fmtNum(simulate("buy", inp.lp, inp.price, inp.amount, 0).got) + " " + token]
+      ];
+    } else {
+      rows = [
+        ["売却トークン", fmtNum(inp.amount / inp.price) + " " + token],
+        ["受取額", fmtNum(r.got) + " " + unit
+          + ' <span class="sub">プール内' + unit + "の" + fmtNum(r.got / r.quote * 100, 3) + "%</span>"],
+        ["平均売却価格", fmtNum(r.avgPrice) + " " + unit + " / " + token],
+        ["スリッページ", '<span class="slip">' + fmtPct(r.avgVsSpotPct) + '</span>'
+          + ' <span class="sub">平均売却価格の現在価格比</span>'],
+        ["手数料なしで売れた場合", fmtNum(simulate("sell", inp.lp, inp.price, inp.amount, 0).got) + " " + unit]
+      ];
+    }
+    // 売る場合の入力額は売却トークンの現在価格換算額なので、
+    // 売却トークン量（amount / price）×手数料率 = feeToken になる
+    var feeQuote = inp.amount * fee;
+    var feeToken = feeQuote / inp.price;
+    rows.push(["（参考）取引手数料（LP収益）", (side === "buy"
+      ? fmtNum(feeQuote) + " " + unit + " ／ " + fmtNum(feeToken) + " " + token
+      : fmtNum(feeToken) + " " + token + " ／ " + fmtNum(feeQuote) + " " + unit)
+      + ' <span class="sub">（現在価格換算）プールに残り、LPの収益になる分。同じ手数料の両建て換算表示</span>']);
+    rows.push(["取引後のプール", fmtNum(r.quoteAfter) + " " + unit + " + " + fmtNum(r.tokenAfter) + " " + token]);
+    $("result-list").innerHTML = rows.map(function (row) {
+      return "<dt>" + row[0] + "</dt><dd>" + row[1] + "</dd>";
+    }).join("");
+
+    // 必要な買付額（売却額）の表
+    var targets = side === "buy" ? [1.05, 1.1, 1.25, 1.5, 2, 3] : [0.95, 0.9, 0.75, 0.5, 0.25, 0.1];
+    $("table-body").innerHTML = targets.map(function (t) {
+      var need = amountForMultiple(side, inp.lp, inp.price, fee, t);
+      var sim = simulate(side, inp.lp, inp.price, need, fee);
+      var get = side === "buy" ? fmtNum(sim.got) + " " + token : fmtNum(sim.got) + " " + unit;
+      return "<tr><td>" + fmtPct((t - 1) * 100) + "（" + fmtNum(t, 3) + "倍）</td><td>"
+        + fmtNum(need) + " " + unit + "</td><td>" + get + "</td></tr>";
+    }).join("");
+
+    if (from !== "amount-slider") {
+      // 金額スライダー位置を金額に合わせる（LP総額比 0.01%〜200% の対数）
+      var ratio = Math.min(2, Math.max(0.0001, inp.amount / inp.lp));
+      $("amount-slider").value = Math.round(
+        (Math.log(ratio / 0.0001) / Math.log(2 / 0.0001)) * 1000);
+    }
+
+    try {
+      var q = new URLSearchParams({
+        side: side, lp: Number(inp.lp.toPrecision(10)), price: inp.price,
+        amount: inp.amount, fee: inp.feePct
+      });
+      if (inp.unit !== "USD") q.set("unit", inp.unit);
+      if (inp.token !== "NYAN") q.set("token", inp.token);
+      history.replaceState(null, "", "?" + q.toString());
+    } catch (e) { /* file:// 等では無視 */ }
+  }
+
+  document.querySelectorAll(".toggle button").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      side = btn.dataset.side;
+      document.querySelectorAll(".toggle button").forEach(function (b) {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      update(null);
+    });
+  });
+  document.querySelectorAll(".chips button").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var lp = parseNum($("lp").value);
+      if (lp > 0) {
+        $("amount").value = fmtNum(lp * Number(btn.dataset.ratio)).replace(/,/g, "");
+        update(null);
+      }
+    });
+  });
+  $("lp").addEventListener("input", function () { update("lp-input"); });
+  $("price").addEventListener("input", function () { update("price-input"); });
+  ["amount", "fee", "unit-name", "token-name"].forEach(function (id) {
+    $(id).addEventListener("input", function () { update(null); });
+  });
+  $("amount-slider").addEventListener("input", function () {
+    var lp = parseNum($("lp").value);
+    if (!(lp > 0)) return;
+    var t = Number($("amount-slider").value) / 1000;
+    var ratio = 0.0001 * Math.pow(2 / 0.0001, t);
+    var amount = lp * ratio;
+    $("amount").value = String(Number(amount.toPrecision(6)));
+    update("amount-slider");
+  });
+  $("lp-slider").addEventListener("input", function () {
+    var v = logVal(Number($("lp-slider").value), LP_MIN, LP_MAX);
+    $("lp").value = Math.round(v).toLocaleString("ja-JP");
+    update("lp-slider");
+  });
+  $("price-slider").addEventListener("input", function () {
+    var v = logVal(Number($("price-slider").value), PRICE_MIN, PRICE_MAX, PRICE_STEPS);
+    $("price").value = v < 0.001
+      ? v.toFixed(10).replace(/0+$/, "").replace(/\.$/, "")
+      : String(Number(v.toPrecision(6)));
+    update("price-slider");
+  });
+
+  // URLパラメータから復元
+  try {
+    var q = new URLSearchParams(location.search);
+    if (q.get("side") === "sell") {
+      side = "sell";
+      document.querySelectorAll(".toggle button").forEach(function (b) {
+        b.setAttribute("aria-pressed", String(b.dataset.side === "sell"));
+      });
+    }
+    [["lp", "lp"], ["price", "price"], ["amount", "amount"], ["fee", "fee"],
+     ["unit", "unit-name"], ["token", "token-name"]].forEach(function (pair) {
+      if (q.get(pair[0])) $(pair[1]).value = q.get(pair[0]);
+    });
+  } catch (e) { /* 無視 */ }
+  // URLの lp（その時点の評価額）と price から k を逆算する
+  var initLp = parseNum($("lp").value), initPrice = parseNum($("price").value);
+  if (initLp > 0 && initPrice > 0) poolK = kFromLpPrice(initLp, initPrice);
+  update(null);
+}
+</script>
+</body>
+</html>
